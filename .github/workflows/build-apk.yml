@@ -1,9 +1,15 @@
-name: Build Updated BaluHisab APK
+
+
+name: Build Balu Hisab Manager APK
 
 on:
-  push:
-    branches: [ "main" ]
   workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -13,315 +19,39 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
+          distribution: temurin
           java-version: '17'
-          distribution: 'temurin'
 
-      - name: Unzip project and apply updates
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK
         run: |
-          unzip -o BaluHisabAndroid-Hindi.zip
+          sdkmanager --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
-          cat << 'EOF' > BaluHisabAndroid/app/src/main/assets/index.html
-          <!DOCTYPE html>
-          <html lang="hi">
-          <head>
-            <meta charset="UTF-8" />
-            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-            <title>Balu Hisab</title>
-            <style>
-              body { font-family: Arial, sans-serif; margin: 12px; background: #f4f5f7; color: #111; }
-              .card { background: #fff; padding: 14px; border-radius: 10px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
-              h2 { margin: 0 0 10px; font-size: 18px; }
-              label { display: block; margin-top: 10px; font-weight: bold; font-size: 14px; }
-              input, select, button { width: 100%; padding: 10px; margin-top: 5px; border-radius: 8px; border: 1px solid #ccc; font-size: 15px; box-sizing: border-box; }
-              button { background: #16a34a; color: #fff; border: none; font-weight: bold; cursor: pointer; }
-              button.secondary { background: #2563eb; }
-              button.repeat { background: #ea580c; }
-              .row-actions { display: flex; gap: 8px; margin-top: 8px; }
-              .row-actions button { width: auto; flex: 1; padding: 9px 10px; font-size: 13px; }
-              .entry { border-top: 1px solid #e5e7eb; padding-top: 10px; margin-top: 10px; }
-              .meta { font-size: 13px; color: #4b5563; margin-top: 3px; }
-              .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
-              .tabs button { flex: 1; background: #e5e7eb; color: #111; }
-              .tabs button.active { background: #111827; color: #fff; }
-            </style>
-          </head>
-          <body>
-            <div class="tabs">
-              <button id="tabEntryBtn" class="active" onclick="showTab('entry')">Entry / Load</button>
-              <button id="tabReportBtn" onclick="showTab('report')">Report (Date Hisab)</button>
-            </div>
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
 
-            <div id="entrySection" class="card">
-              <h2>Balu Load Entry</h2>
-              <form id="hisabForm">
-                <label for="entryDate">Date</label>
-                <input type="date" id="entryDate" required />
-
-                <label for="machineSelect">Kiske machine se load hua hai?</label>
-                <select id="machineSelect">
-                  <option value="Rakesh Yadav" selected>Rakesh Yadav</option>
-                  <option value="Other Machine">Other Machine</option>
-                </select>
-                <input type="text" id="customMachine" placeholder="Doosri machine ka naam likhein" style="display:none;" />
-
-                <label for="tripCount">Kitna trip load ho raha hai? (1 se 10)</label>
-                <select id="tripCount">
-                  <option value="1">1 Trip</option>
-                  <option value="2">2 Trip</option>
-                  <option value="3">3 Trip</option>
-                  <option value="4">4 Trip</option>
-                  <option value="5">5 Trip</option>
-                  <option value="6">6 Trip</option>
-                  <option value="7">7 Trip</option>
-                  <option value="8">8 Trip</option>
-                  <option value="9">9 Trip</option>
-                  <option value="10">10 Trip</option>
-                </select>
-
-                <label for="vehicleType">Haiwa ya Tractor?</label>
-                <select id="vehicleType">
-                  <option value="Haiwa">Haiwa</option>
-                  <option value="Tractor">Tractor</option>
-                </select>
-
-                <label for="phoneNumber">WhatsApp Number (optional - 91 ke saath)</label>
-                <input type="tel" id="phoneNumber" placeholder="919876543210 (khali chhod sakte hain)" />
-
-                <label for="noteInput">Note (optional)</label>
-                <input type="text" id="noteInput" placeholder="Koi remark ya rate/jagah" />
-
-                <button type="submit" style="margin-top:14px;">Save Karein</button>
-              </form>
-            </div>
-
-            <div id="reportSection" class="card" style="display:none;">
-              <h2>Report - Pichhle Dino Ka Hisab</h2>
-              <label for="fromDate">Kab se (From Date)</label>
-              <input type="date" id="fromDate" onchange="renderReport()" />
-
-              <label for="toDate">Kab tak (To Date)</label>
-              <input type="date" id="toDate" onchange="renderReport()" />
-
-              <div class="row-actions">
-                <button type="button" class="secondary" onclick="setLastDays(7)">7 Din</button>
-                <button type="button" class="secondary" onclick="setLastDays(30)">30 Din</button>
-                <button type="button" class="secondary" onclick="clearDateFilter()">Sabhi Din</button>
-              </div>
-
-              <div id="summaryBox" class="meta" style="margin-top:12px; font-weight:bold;"></div>
-              <div id="reportList"></div>
-            </div>
-
-            <script>
-              const STORAGE_KEY = "balu_hisab_entries_v2";
-              function todayISO() { return new Date().toISOString().split("T")[0]; }
-              function getEntries() {
-                try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); }
-                catch (e) { return []; }
-              }
-              function saveEntries(list) { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); }
-
-              function showTab(tab) {
-                const isEntry = tab === "entry";
-                document.getElementById("entrySection").style.display = isEntry ? "block" : "none";
-                document.getElementById("reportSection").style.display = isEntry ? "none" : "block";
-                document.getElementById("tabEntryBtn").className = isEntry ? "active" : "";
-                document.getElementById("tabReportBtn").className = !isEntry ? "active" : "";
-                if (!isEntry) renderReport();
-              }
-
-              document.getElementById("machineSelect").addEventListener("change", function () {
-                document.getElementById("customMachine").style.display =
-                  this.value === "Other Machine" ? "block" : "none";
-              });
-
-              function buildWhatsAppMessage(item) {
-                return [
-                  "Balu Hisab Update",
-                  "Date: " + item.date,
-                  "Machine: " + item.machine,
-                  "Trip: " + item.trips + " Trip",
-                  "Gaadi: " + item.vehicle,
-                  item.note ? "Note: " + item.note : ""
-                ].filter(Boolean).join("\n");
-              }
-
-              function sendWhatsApp(entryId, isRepeat) {
-                const entries = getEntries();
-                const idx = entries.findIndex(x => x.id === entryId);
-                if (idx === -1) return;
-
-                const item = entries[idx];
-                const msg = encodeURIComponent(buildWhatsAppMessage(item));
-                const cleanPhone = (item.phone || "").replace(/\D/g, "");
-                const waUrl = cleanPhone
-                  ? "https://wa.me/" + cleanPhone + "?text=" + msg
-                  : "https://wa.me/?text=" + msg;
-
-                entries[idx].waAttempts = (entries[idx].waAttempts || 0) + 1;
-                entries[idx].lastWaStatus = (isRepeat ? "Repeat sent (" : "Sent (") + entries[idx].waAttempts + ")";
-                saveEntries(entries);
-                renderReport();
-
-                window.location.href = waUrl;
-              }
-
-              document.getElementById("hisabForm").addEventListener("submit", function (e) {
-                e.preventDefault();
-                const machineChoice = document.getElementById("machineSelect").value;
-                const customMachine = document.getElementById("customMachine").value.trim();
-                const machine = machineChoice === "Other Machine" && customMachine ? customMachine : machineChoice;
-
-                const newEntry = {
-                  id: "id_" + Date.now(),
-                  date: document.getElementById("entryDate").value || todayISO(),
-                  machine: machine,
-                  trips: document.getElementById("tripCount").value,
-                  vehicle: document.getElementById("vehicleType").value,
-                  phone: document.getElementById("phoneNumber").value.trim(),
-                  note: document.getElementById("noteInput").value.trim(),
-                  waAttempts: 0,
-                  lastWaStatus: "Abhi bheja nahi gaya"
-                };
-
-                const entries = getEntries();
-                entries.unshift(newEntry);
-                saveEntries(entries);
-
-                document.getElementById("noteInput").value = "";
-                showTab("report");
-              });
-
-              function setLastDays(days) {
-                const to = new Date();
-                const from = new Date();
-                from.setDate(to.getDate() - (days - 1));
-                document.getElementById("fromDate").value = from.toISOString().split("T")[0];
-                document.getElementById("toDate").value = to.toISOString().split("T")[0];
-                renderReport();
-              }
-
-              function clearDateFilter() {
-                document.getElementById("fromDate").value = "";
-                document.getElementById("toDate").value = "";
-                renderReport();
-              }
-
-              function renderReport() {
-                const fromVal = document.getElementById("fromDate").value;
-                const toVal = document.getElementById("toDate").value;
-                const entries = getEntries().filter(item => {
-                  if (fromVal && item.date < fromVal) return false;
-                  if (toVal && item.date > toVal) return false;
-                  return true;
-                });
-
-                const totalTrips = entries.reduce((sum, item) => sum + Number(item.trips || 0), 0);
-                document.getElementById("summaryBox").textContent =
-                  "Total Entries: " + entries.length + " | Total Trips: " + totalTrips;
-
-                const container = document.getElementById("reportList");
-                if (!entries.length) {
-                  container.innerHTML = "<p class='meta'>Is date mein koi hisab nahi mila.</p>";
-                  return;
-                }
-
-                container.innerHTML = entries.map(item => `
-                  <div class="entry">
-                    <div><strong>${item.date}</strong> — ${item.machine} (${item.vehicle})</div>
-                    <div class="meta">Trips: <strong>${item.trips}</strong> | WhatsApp: ${item.lastWaStatus || "Ready"}</div>
-                    ${item.note ? `<div class="meta">Note: ${item.note}</div>` : ""}
-                    <div class="row-actions">
-                      <button type="button" onclick="sendWhatsApp('${item.id}', false)">WhatsApp Bhejein</button>
-                      <button type="button" class="repeat" onclick="sendWhatsApp('${item.id}', true)">Dobara Bhejein (Repeat)</button>
-                    </div>
-                  </div>
-                `).join("");
-              }
-
-              document.getElementById("entryDate").value = todayISO();
-              setLastDays(7);
-            </script>
-          </body>
-          </html>
-          EOF
-
-          cat << 'EOF' > BaluHisabAndroid/app/src/main/java/com/baluhisab/manager/MainActivity.java
-          package com.baluhisab.manager;
-
-          import android.app.Activity;
-          import android.content.ActivityNotFoundException;
-          import android.content.Intent;
-          import android.net.Uri;
-          import android.os.Bundle;
-          import android.webkit.WebResourceRequest;
-          import android.webkit.WebSettings;
-          import android.webkit.WebView;
-          import android.webkit.WebViewClient;
-          import android.widget.Toast;
-
-          public class MainActivity extends Activity {
-              private WebView webView;
-
-              @Override
-              protected void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  webView = new WebView(this);
-                  setContentView(webView);
-
-                  WebSettings settings = webView.getSettings();
-                  settings.setJavaScriptEnabled(true);
-                  settings.setDomStorageEnabled(true);
-                  settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
-
-                  webView.setWebViewClient(new WebViewClient() {
-                      @Override
-                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                          return handleUrl(request.getUrl().toString());
-                      }
-
-                      @Override
-                      @SuppressWarnings("deprecation")
-                      public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                          return handleUrl(url);
-                      }
-                  });
-
-                  webView.loadUrl("file:///android_asset/index.html");
-              }
-
-              private boolean handleUrl(String url) {
-                  if (url != null && (url.startsWith("whatsapp://")
-                          || url.startsWith("https://wa.me/")
-                          || url.startsWith("http://wa.me/")
-                          || url.startsWith("https://api.whatsapp.com/"))) {
-                      try {
-                          Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                          intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                          startActivity(intent);
-                      } catch (ActivityNotFoundException e) {
-                          Toast.makeText(this, "WhatsApp install nahi hai", Toast.LENGTH_SHORT).show();
-                      }
-                      return true;
-                  }
-                  return false;
-              }
-          }
-          EOF
-
-      - name: Build Debug APK
-        working-directory: BaluHisabAndroid
+      - name: Extract Android project
         run: |
-          gradle wrapper
-          chmod +x ./gradlew
-          ./gradlew assembleDebug
+          unzip -q BaluHisabAndroid-Hindi.zip -d extracted
+          test -f extracted/BaluHisabAndroid/app/build.gradle
 
-      - name: Upload Debug APK
+      - name: Build APK
+        working-directory: extracted/BaluHisabAndroid
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: BaluHisab-Updated-APK
-          path: BaluHisabAndroid/app/build/outputs/apk/debug/*.apk
-          
+          name: Balu-Hisab-Manager-APK
+          path: extracted/BaluHisabAndroid/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
