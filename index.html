@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Balu Hisab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172033;font-family:Arial,sans-serif}
+header{background:#123b63;color:white;padding:20px 16px;border-radius:0 0 20px 20px}
+h1{margin:0;font-size:25px}header p{margin:6px 0 0;color:#dceafa}
+main{padding:14px;max-width:700px;margin:auto}.card{background:white;border-radius:14px;padding:15px;margin:12px 0;box-shadow:0 2px 10px #0000000d}
+h2{font-size:18px;margin:0 0 12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#eaf2fb;padding:13px;border-radius:12px}.stat b{display:block;font-size:22px;color:#123b63}
+label{display:block;font-size:14px;margin:9px 0 5px}input,select{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font-size:16px;background:white}
+button{border:0;border-radius:10px;padding:12px 14px;background:#145b91;color:white;font-size:15px;font-weight:bold;margin-top:10px;width:100%}
+button.alt{background:#e7eef5;color:#123b63}button.green{background:#16834b}
+.item{border-top:1px solid #e5eaf0;padding:10px 0;font-size:14px}.muted{color:#64748b;font-size:13px}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}nav button{margin:0}
+.hidden{display:none}.danger{background:#b42318}
+</style></head><body>
+<header><h1>🚛 Balu Hisab</h1><p>लोडिंग • पेमेंट • पूरा हिसाब</p></header>
+<main>
+<div class="card"><h2>आज का हिसाब</h2><div class="grid">
+<div class="stat"><span>कुल ट्रिप</span><b id="trips">0</b></div>
+<div class="stat"><span>कुल लोडिंग</span><b id="total">₹0</b></div>
+<div class="stat"><span>जमा पेमेंट</span><b id="paid">₹0</b></div>
+<div class="stat"><span>बाकी रकम</span><b id="due">₹0</b></div></div></div>
+<div class="card"><nav>
+<button onclick="show('load')">➕ नई लोडिंग</button><button onclick="show('payment')">💰 पेमेंट जमा</button>
+<button class="alt" onclick="show('records')">📋 हिसाब देखें</button><button class="alt" onclick="show('backup')">💾 बैकअप</button>
+</nav></div>
+<section id="load" class="card"><h2>नई गाड़ी लोडिंग</h2>
+<label>मशीन का नाम</label><input id="machine" value="राकेश यादव">
+<label>मालिक का नाम</label><input id="owner" placeholder="गाड़ी मालिक का नाम">
+<label>मोबाइल नंबर (10 अंक)</label><input id="phone" inputmode="numeric" placeholder="मोबाइल नंबर">
+<label>गाड़ी नंबर</label><input id="vehicle" placeholder="जैसे JH09AB1234">
+<label>लोडिंग रकम (₹)</label><input id="amount" type="number" min="1" placeholder="रकम">
+<button onclick="addLoad()">लोडिंग सेव करें</button></section>
+<section id="payment" class="card hidden"><h2>पेमेंट जमा करें</h2>
+<label>गाड़ी मालिक</label><select id="payOwner"></select>
+<label>जमा रकम (₹)</label><input id="payAmount" type="number" min="1" placeholder="रकम">
+<label>पेमेंट का तरीका</label><select id="mode"><option>नकद</option><option>ऑनलाइन</option></select>
+<button class="green" onclick="addPayment()">पेमेंट सेव करें</button></section>
+<section id="records" class="card hidden"><h2>लोडिंग और पेमेंट हिसाब</h2><div id="list"></div></section>
+<section id="backup" class="card hidden"><h2>बैकअप / बहाली</h2><button onclick="exportData()">बैकअप डाउनलोड करें</button>
+<label>पुरानी बैकअप फाइल चुनें</label><input type="file" id="restoreFile" accept=".json">
+<button class="alt" onclick="restoreData()">बैकअप वापस लाएँ</button>
+<p class="muted">ऐप हटाने से पहले बैकअप जरूर लें।</p></section>
+<p class="muted">डेटा इसी मोबाइल में सेव रहता है। समय-समय पर बैकअप लें।</p>
+</main>
+<script>
+let loads=JSON.parse(localStorage.getItem('loads_v1')||'[]'), payments=JSON.parse(localStorage.getItem('payments_v1')||'[]');
+const money=n=>'₹'+Number(n||0).toLocaleString('en-IN');
+function save(){localStorage.setItem('loads_v1',JSON.stringify(loads));localStorage.setItem('payments_v1',JSON.stringify(payments));render()}
+function show(id){['load','payment','records','backup'].forEach(x=>document.getElementById(x).classList.toggle('hidden',x!==id));render()}
+function addLoad(){
+ let owner=document.getElementById('owner').value.trim(), phone=document.getElementById('phone').value.trim(), vehicle=document.getElementById('vehicle').value.trim(), amount=Number(document.getElementById('amount').value);
+ if(!owner||!vehicle||amount<=0){alert('मालिक का नाम, गाड़ी नंबर और रकम भरें');return}
+ let machine=document.getElementById('machine').value.trim()||'राकेश यादव';
+ let trip=loads.length?Math.max(...loads.map(x=>x.trip))+1:1;
+ loads.unshift({id:Date.now(),trip,owner,phone,vehicle,amount,machine,date:new Date().toISOString()});save();
+ let msg=`लोडिंग हिसाब%0Aमशीन: ${machine}%0Aमालिक: ${owner}%0Aगाड़ी: ${vehicle}%0Aट्रिप: ${trip}%0Aरकम: ${money(amount)}%0Aतारीख: ${new Date().toLocaleString('hi-IN')}`;
+ document.getElementById('owner').value='';document.getElementById('phone').value='';document.getElementById('vehicle').value='';document.getElementById('amount').value='';
+ if(phone){let p=phone.replace(/\D/g,'');if(p.length===10)p='91'+p;location.href='https://wa.me/'+p+'?text='+msg;}
+ alert('लोडिंग सेव हो गई');
+}
+function addPayment(){
+ let owner=document.getElementById('payOwner').value, amount=Number(document.getElementById('payAmount').value), mode=document.getElementById('mode').value;
+ if(!owner||amount<=0){alert('मालिक चुनें और रकम भरें');return}
+ payments.unshift({owner,amount,mode,date:new Date().toISOString()});save();document.getElementById('payAmount').value='';alert('पेमेंट सेव हो गया');
+}
+function render(){
+ let total=loads.reduce((s,x)=>s+x.amount,0),paid=payments.reduce((s,x)=>s+x.amount,0);
+ document.getElementById('trips').textContent=loads.length;document.getElementById('total').textContent=money(total);
+ document.getElementById('paid').textContent=money(paid);document.getElementById('due').textContent=money(total-paid);
+ let owners=[...new Set(loads.map(x=>x.owner))];document.getElementById('payOwner').innerHTML=owners.map(x=>`<option>${esc(x)}</option>`).join('');
+ document.getElementById('list').innerHTML=loads.map(x=>`<div class="item"><b>ट्रिप ${x.trip} — ${esc(x.owner)}</b><br>गाड़ी: ${esc(x.vehicle)} | ${money(x.amount)}<br><span class="muted">${new Date(x.date).toLocaleString('hi-IN')} • मशीन: ${esc(x.machine)}</span></div>`).join('')+
+ payments.map(x=>`<div class="item">पेमेंट: ${esc(x.owner)} — ${money(x.amount)} (${x.mode})<br><span class="muted">${new Date(x.date).toLocaleString('hi-IN')}</span></div>`).join('');
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function exportData(){let blob=new Blob([JSON.stringify({loads,payments},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='BaluHisab-Backup.json';a.click();URL.revokeObjectURL(a.href)}
+function restoreData(){let f=document.getElementById('restoreFile').files[0];if(!f)return alert('बैकअप फाइल चुनें');let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);loads=d.loads||[];payments=d.payments||[];save();alert('बैकअप वापस आ गया')}catch(e){alert('गलत बैकअप फाइल')}};r.readAsText(f)}
+render();
+</script></body></html>
